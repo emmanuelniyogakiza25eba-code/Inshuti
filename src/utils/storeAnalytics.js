@@ -4,6 +4,7 @@ export { isSupabaseConfigured };
 const STORAGE_KEY = 'inshuti-store-analytics';
 const CUSTOM_STORE_ITEMS_KEY = 'inshuti-store-products';
 const HOME_PAGE_IMAGES_KEY = 'inshuti-home-page-images';
+const SHOP_HERO_SLIDES_KEY = 'inshuti-shop-hero-slides';
 const ACTIVITY_SESSION_KEY = 'inshuti-activity-session-id';
 const ACTIVITY_VISITOR_KEY = 'inshuti-activity-visitor-id';
 
@@ -12,6 +13,16 @@ export const HOME_PAGE_IMAGE_SLOTS = [
   { id: 'home-hero-showcase-2', label: 'Home Hero Showcase 2', description: 'INSHUTI garment 2 — second showcase photo', defaultImage: '/T-shirt%20together.png' },
   { id: 'home-hero-showcase-3', label: 'Home Hero Showcase 3', description: 'INSHUTI garment 3 — third showcase photo', defaultImage: '/white%20polo%20love.png' },
   { id: 'home-wardrobe-feature', label: 'Home Wardrobe Feature Photo', description: 'INSHUTI T-shirt — photo beside “Your whole wardrobe upgrade, right in your pocket”', defaultImage: '/Grey%20color%20polo.png' },
+];
+export const SHOP_HERO_SLIDE_SLOTS = [
+  { id: 'shop-hero-women-1', department: 'Women', index: 0, label: 'Women Hero Slide 1', defaultImage: 'https://images.pexels.com/photos/36282561/pexels-photo-36282561.jpeg?auto=compress&cs=tinysrgb&w=1200' },
+  { id: 'shop-hero-women-2', department: 'Women', index: 1, label: 'Women Hero Slide 2', defaultImage: 'https://images.pexels.com/photos/21240745/pexels-photo-21240745.jpeg?auto=compress&cs=tinysrgb&w=1200' },
+  { id: 'shop-hero-women-3', department: 'Women', index: 2, label: 'Women Hero Slide 3', defaultImage: 'https://images.pexels.com/photos/37654683/pexels-photo-37654683.jpeg?auto=compress&cs=tinysrgb&w=1200' },
+  { id: 'shop-hero-women-4', department: 'Women', index: 3, label: 'Women Hero Slide 4', defaultImage: 'https://images.pexels.com/photos/19804506/pexels-photo-19804506.jpeg?auto=compress&cs=tinysrgb&w=1200' },
+  { id: 'shop-hero-men-1', department: 'Men', index: 0, label: 'Men Hero Slide 1', defaultImage: 'https://images.pexels.com/photos/17842463/pexels-photo-17842463.jpeg?auto=compress&cs=tinysrgb&w=1200' },
+  { id: 'shop-hero-men-2', department: 'Men', index: 1, label: 'Men Hero Slide 2', defaultImage: 'https://images.pexels.com/photos/2297720/pexels-photo-2297720.jpeg?auto=compress&cs=tinysrgb&w=1200' },
+  { id: 'shop-hero-men-3', department: 'Men', index: 2, label: 'Men Hero Slide 3', defaultImage: 'https://images.pexels.com/photos/3075712/pexels-photo-3075712.jpeg?auto=compress&cs=tinysrgb&w=1200' },
+  { id: 'shop-hero-men-4', department: 'Men', index: 3, label: 'Men Hero Slide 4', defaultImage: 'https://images.pexels.com/photos/3220388/pexels-photo-3220388.jpeg?auto=compress&cs=tinysrgb&w=1200' },
 ];
 export const SUPABASE_MEDIA_BUCKET = supabaseBucket;
 
@@ -47,11 +58,15 @@ export async function fetchCloudStoreItems() {
   if (!isSupabaseConfigured || !supabase) return null;
   const { data, error } = await supabase.from('store_items').select('id,slot_type,payload,image_path,image_url,updated_at').order('updated_at', { ascending: false });
   throwSupabaseError(error);
-  const result = { customStoreItems: [], catalogOverrides: { hiddenProductIds: [], productOverrides: {} }, homePageImages: {} };
+  const result = { customStoreItems: [], catalogOverrides: { hiddenProductIds: [], productOverrides: {} }, homePageImages: {}, shopHeroSlides: {} };
   for (const row of data || []) {
     const payload = row.payload || {};
     if (row.slot_type === 'home_photo') {
-      if (row.image_url) result.homePageImages[row.id] = row.image_url;
+      if (row.id.startsWith('shop-hero-')) {
+        if (row.image_url) result.shopHeroSlides[row.id] = row.image_url;
+      } else {
+        if (row.image_url) result.homePageImages[row.id] = row.image_url;
+      }
       continue;
     }
     if (row.slot_type === 'product' && payload.source === 'default') {
@@ -174,6 +189,7 @@ const seededAnalytics = {
   customStoreItems: [],
   catalogOverrides: { hiddenProductIds: [], productOverrides: {} },
   homePageImages: {},
+  shopHeroSlides: {},
 };
 
 function createId(prefix) {
@@ -294,6 +310,10 @@ export function getStoreAnalytics() {
         : (parsed.homePageImages && typeof parsed.homePageImages === 'object' ? parsed.homePageImages : {});
       if (!storedCustomItems && customStoreItems.length) window.localStorage.setItem(CUSTOM_STORE_ITEMS_KEY, JSON.stringify(customStoreItems));
       if (!storedHomePageImages && Object.keys(homePageImages).length) window.localStorage.setItem(HOME_PAGE_IMAGES_KEY, JSON.stringify(homePageImages));
+      const storedShopHeroSlides = window.localStorage.getItem(SHOP_HERO_SLIDES_KEY);
+      const shopHeroSlides = storedShopHeroSlides
+        ? JSON.parse(storedShopHeroSlides)
+        : {};
       return {
         orders: Array.isArray(parsed.orders) ? parsed.orders : [],
         registeredUsers: Array.isArray(parsed.registeredUsers) ? parsed.registeredUsers : [],
@@ -304,14 +324,16 @@ export function getStoreAnalytics() {
           ? { hiddenProductIds: Array.isArray(parsed.catalogOverrides.hiddenProductIds) ? parsed.catalogOverrides.hiddenProductIds : [], productOverrides: parsed.catalogOverrides.productOverrides && typeof parsed.catalogOverrides.productOverrides === 'object' ? parsed.catalogOverrides.productOverrides : {} }
           : { hiddenProductIds: [], productOverrides: {} },
         homePageImages,
+        shopHeroSlides,
       };
     }
 
     const initialData = cloneSeed();
-    const { customStoreItems, homePageImages, ...coreData } = initialData;
+    const { customStoreItems, homePageImages, shopHeroSlides, ...coreData } = initialData;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(coreData));
     window.localStorage.setItem(CUSTOM_STORE_ITEMS_KEY, JSON.stringify(customStoreItems));
     window.localStorage.setItem(HOME_PAGE_IMAGES_KEY, JSON.stringify(homePageImages));
+    window.localStorage.setItem(SHOP_HERO_SLIDES_KEY, JSON.stringify(shopHeroSlides));
     return initialData;
   } catch {
     return cloneSeed();
@@ -329,7 +351,11 @@ function saveStoreAnalytics(data) {
     if (window.localStorage.getItem(HOME_PAGE_IMAGES_KEY) !== homePageImageData) {
       window.localStorage.setItem(HOME_PAGE_IMAGES_KEY, homePageImageData);
     }
-    const { customStoreItems, homePageImages, ...coreData } = data;
+    const shopHeroSlideData = JSON.stringify(data.shopHeroSlides || {});
+    if (window.localStorage.getItem(SHOP_HERO_SLIDES_KEY) !== shopHeroSlideData) {
+      window.localStorage.setItem(SHOP_HERO_SLIDES_KEY, shopHeroSlideData);
+    }
+    const { customStoreItems, homePageImages, shopHeroSlides, ...coreData } = data;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(coreData));
   } catch {
     // Keep the shopping flow working if browser storage is unavailable.
@@ -734,4 +760,47 @@ export async function resetHomePageImage(slot) {
   delete homePageImages[slot];
   analytics.homePageImages = homePageImages;
   persistHomePageImages(analytics);
+}
+
+
+function persistShopHeroSlides(analytics) {
+  try {
+    window.localStorage.setItem(SHOP_HERO_SLIDES_KEY, JSON.stringify(analytics.shopHeroSlides || {}));
+  } catch {
+    throw new Error('There is not enough browser storage to save this hero slide. Try a smaller image.');
+  }
+}
+
+export function getShopHeroSlides() {
+  if (typeof window === 'undefined') return {};
+  try {
+    const stored = window.localStorage.getItem(SHOP_HERO_SLIDES_KEY);
+    return stored ? JSON.parse(stored) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function saveShopHeroSlide(slotId, imageDataUrl) {
+  if (typeof window === 'undefined') throw new Error('Hero slides can only be saved from the browser.');
+  const analytics = getStoreAnalytics();
+  const slotInfo = SHOP_HERO_SLIDE_SLOTS.find((entry) => entry.id === slotId);
+  const cloudRow = await upsertCloudStoreItem({
+    id: slotId,
+    slotType: 'home_photo',
+    payload: { label: slotInfo?.label || slotId },
+    imageDataUrl,
+  });
+  analytics.shopHeroSlides = { ...(analytics.shopHeroSlides || {}), [slotId]: cloudRow?.image_url || imageDataUrl };
+  persistShopHeroSlides(analytics);
+}
+
+export async function resetShopHeroSlide(slotId) {
+  if (typeof window === 'undefined') return;
+  await deleteCloudStoreItem(slotId);
+  const analytics = getStoreAnalytics();
+  const shopHeroSlides = { ...(analytics.shopHeroSlides || {}) };
+  delete shopHeroSlides[slotId];
+  analytics.shopHeroSlides = shopHeroSlides;
+  persistShopHeroSlides(analytics);
 }

@@ -59,6 +59,9 @@ export type StoreCatalogOverrides = {
 export type HomePageImageSlot = 'home-hero-showcase-1' | 'home-hero-showcase-2' | 'home-hero-showcase-3' | 'home-wardrobe-feature';
 export type HomePageImageSlotInfo = { id: HomePageImageSlot; label: string; description: string; defaultImage: string };
 export const HOME_PAGE_IMAGE_SLOTS: HomePageImageSlotInfo[];
+export type ShopHeroSlideId = 'shop-hero-women-1' | 'shop-hero-women-2' | 'shop-hero-women-3' | 'shop-hero-women-4' | 'shop-hero-men-1' | 'shop-hero-men-2' | 'shop-hero-men-3' | 'shop-hero-men-4';
+export type ShopHeroSlideSlotInfo = { id: ShopHeroSlideId; department: 'Women' | 'Men'; index: number; label: string; defaultImage: string };
+export const SHOP_HERO_SLIDE_SLOTS: ShopHeroSlideSlotInfo[];
 export const SUPABASE_MEDIA_BUCKET: string;
 export const isSupabaseConfigured: boolean;
 
@@ -108,6 +111,7 @@ export type StoreAnalytics = {
   customStoreItems: StoreProductRecord[];
   catalogOverrides: StoreCatalogOverrides;
   homePageImages: Partial<Record<HomePageImageSlot, string>>;
+  shopHeroSlides: Partial<Record<ShopHeroSlideId, string>>;
 };
 
 export function getStoreAnalytics(): StoreAnalytics;
@@ -137,7 +141,10 @@ export function deleteCloudDefaultStoreProduct(productId: string): Promise<void>
 export function restoreCloudDefaultStoreCatalog(): Promise<void>;
 export function saveHomePageImage(slot: HomePageImageSlot, imageDataUrl: string): Promise<void>;
 export function resetHomePageImage(slot: HomePageImageSlot): Promise<void>;
-export function upsertCloudStoreItem(input: { id: string; slotType: 'product' | 'hero_banner' | 'home_photo'; payload: Record<string, unknown>; imageDataUrl?: string | null; imagePath?: string | null }): Promise<Record<string, unknown> | null>;
+export function getShopHeroSlides(): Partial<Record<ShopHeroSlideId, string>>;
+export function saveShopHeroSlide(slotId: ShopHeroSlideId, imageDataUrl: string): Promise<void>;
+export function resetShopHeroSlide(slotId: ShopHeroSlideId): Promise<void>;
+export function upsertCloudStoreItem(input: { id: string; slotType: 'product' | 'hero_banner' | 'home_photo' | 'shop_hero_slide'; payload: Record<string, unknown>; imageDataUrl?: string | null; imagePath?: string | null }): Promise<Record<string, unknown> | null>;
 export function deleteCloudStoreItem(id: string): Promise<void>;
-export function fetchCloudStoreItems(): Promise<Pick<StoreAnalytics, 'customStoreItems' | 'catalogOverrides' | 'homePageImages'> | null>;
+export function fetchCloudStoreItems(): Promise<Pick<StoreAnalytics, 'customStoreItems' | 'catalogOverrides' | 'homePageImages' | 'shopHeroSlides'> | null>;
 export function fetchCloudAdminData(): Promise<{ orders: StoreOrder[]; newsletterSubscribers: NewsletterSubscriber[] } | null>;

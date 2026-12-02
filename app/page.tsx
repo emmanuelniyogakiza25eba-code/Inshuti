@@ -31,51 +31,7 @@ function authUserName(user: User) {
   return name?.trim() || user.email?.split('@')[0] || 'INSHUTI Customer';
 }
 
-function TeamAvatar({
-  variant,
-  name,
-}: {
-  variant: 'emmanuel' | 'mugisha';
-  name: string;
-}) {
-  const isEmmanuel = variant === 'emmanuel';
-
-  return (
-    <svg viewBox="0 0 160 160" role="img" aria-label={`Illustrated avatar of ${name}`} className="h-full w-full">
-      <rect width="160" height="160" fill={isEmmanuel ? '#e3eee9' : '#e8edf5'} />
-      <circle cx="133" cy="31" r="19" fill={isEmmanuel ? '#c8ded4' : '#d4deed'} />
-      <path d="M24 160c3-30 19-47 45-55h22c26 8 42 25 45 55H24Z" fill={isEmmanuel ? '#182b45' : '#243147'} />
-      <path d="m63 105 17 15 17-15 13 55H50l13-55Z" fill="#f8f7f3" />
-      <path d="m76 118 4 5 4-5 8 42H72l8-42Z" fill={isEmmanuel ? '#267667' : '#b35a45'} />
-      <path d="M68 96h24v20c-7 8-17 8-24 0V96Z" fill={isEmmanuel ? '#7a4a33' : '#68402f'} />
-      <ellipse cx="51" cy="75" rx="6" ry="10" fill={isEmmanuel ? '#7a4a33' : '#68402f'} />
-      <ellipse cx="109" cy="75" rx="6" ry="10" fill={isEmmanuel ? '#7a4a33' : '#68402f'} />
-      <ellipse cx="80" cy="72" rx="29" ry="36" fill={isEmmanuel ? '#8a563b' : '#76503a'} />
-      {isEmmanuel ? (
-        <path d="M51 68c-2-16 5-28 18-33 14-6 31-2 39 9 5 6 7 15 4 25l-8-9c-14 4-29 3-45-3l-8 11Z" fill="#211b19" />
-      ) : (
-        <g fill="#211b19">
-          <path d="M50 70c-3-17 4-30 17-36 14-7 33-3 41 9 5 7 6 17 2 27l-8-8c-13 5-29 4-44-2l-8 10Z" />
-          <circle cx="59" cy="45" r="8" />
-          <circle cx="72" cy="38" r="8" />
-          <circle cx="88" cy="38" r="8" />
-          <circle cx="101" cy="46" r="8" />
-        </g>
-      )}
-      <path d="M65 70h9m12 0h9" stroke="#211b19" strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx="69" cy="76" r="2" fill="#211b19" />
-      <circle cx="91" cy="76" r="2" fill="#211b19" />
-      <path d="m78 78-2 9h6" fill="none" stroke="#603b2c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M72 94c5 4 11 4 16 0" fill="none" stroke="#512f25" strokeWidth="2" strokeLinecap="round" />
-      <path d="m63 106 17 15-12 10-11-22m40-3-17 15 12 10 11-22" fill={isEmmanuel ? '#233a59' : '#34445d'} />
-    </svg>
-  );
-}
-
-const heroBackgrounds = [
-  '/tshirt.png',
-  '/Tshirt_img_5248750936257456493.jpg',
-];
+const heroBackground = '/tshirt.png';
 
 const heroProductImages = [
   '/Grey%20color%20polo.png',
@@ -88,11 +44,8 @@ export default function LandingPage() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [homePageImages, setHomePageImages] = useState<Partial<Record<HomePageImageSlot, string>>>({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [heroBackgroundIndex, setHeroBackgroundIndex] = useState(0);
   const [heroProductIndex, setHeroProductIndex] = useState(0);
   const [heroProductExiting, setHeroProductExiting] = useState(false);
-  const [heroParallaxOffset, setHeroParallaxOffset] = useState(0);
-  const [heroCenterScale, setHeroCenterScale] = useState(1);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [momoInstructionsOpen, setMomoInstructionsOpen] = useState(false);
@@ -100,7 +53,6 @@ export default function LandingPage() {
   const [shopperName, setShopperName] = useState('');
   const [shopperEmail, setShopperEmail] = useState('');
   const [authLoading, setAuthLoading] = useState(Boolean(supabase));
-  const displayedHeroProductImages = heroProductImages.map((image, index) => homePageImages[HOME_PAGE_IMAGE_SLOTS[index].id] || image);
   const wardrobeFeatureImage = homePageImages['home-wardrobe-feature'] || heroProductImages[heroProductIndex];
 
   useEffect(() => {
@@ -199,14 +151,6 @@ export default function LandingPage() {
   };
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setHeroBackgroundIndex((currentIndex) => (currentIndex + 1) % heroBackgrounds.length);
-    }, 4000);
-
-    return () => window.clearInterval(intervalId);
-  }, []);
-
-  useEffect(() => {
     let exitTimeoutId: number | undefined;
     const intervalId = window.setInterval(() => {
       setHeroProductExiting(true);
@@ -254,29 +198,6 @@ export default function LandingPage() {
 
     revealElements.forEach((element) => observer.observe(element));
     return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    let frameId = 0;
-    const updateParallax = () => {
-      if (frameId) window.cancelAnimationFrame(frameId);
-      frameId = window.requestAnimationFrame(() => {
-        const offset = Math.max(-18, Math.min(18, window.scrollY * -0.025));
-        const heroHeight = document.getElementById('top')?.offsetHeight ?? window.innerHeight;
-        const scrollProgress = Math.min(1, Math.max(0, window.scrollY / heroHeight));
-        setHeroParallaxOffset(offset);
-          setHeroCenterScale(1 + scrollProgress * 0.35);
-      });
-    };
-
-    updateParallax();
-    window.addEventListener('scroll', updateParallax, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', updateParallax);
-      if (frameId) window.cancelAnimationFrame(frameId);
-    };
   }, []);
 
   const content = {
@@ -573,91 +494,62 @@ export default function LandingPage() {
       <GoogleWelcomePrompt signedIn={Boolean(shopperName)} authLoading={authLoading} onEmailClick={() => { window.location.href = '/shop?signin=1'; }} />
 
       <main>
-        <section id="top" className="relative flex min-h-[calc(100svh-72px)] flex-col items-center justify-start overflow-hidden border-b border-gray-200 bg-gray-100">
+        <section id="top" className="relative flex min-h-[calc(100svh-72px)] flex-col items-center justify-between overflow-hidden border-b border-gray-200 bg-gray-900">
           <div aria-hidden="true" className="absolute inset-0">
-            {heroBackgrounds.map((image, index) => (
-              <div
-                key={image}
-                className={`absolute inset-0 bg-[length:auto_58%] bg-top bg-no-repeat transition-opacity duration-1000 ease-in-out lg:bg-[length:auto_100%] lg:bg-right ${index === heroBackgroundIndex ? 'opacity-100' : 'opacity-0'}`}
-                style={{
-                  backgroundImage: `url('${image}')`,
-                }}
-              />
-            ))}
+            <div
+              className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+              style={{
+                backgroundImage: `url('${heroBackground}')`,
+              }}
+            />
+            <div className="absolute inset-0 bg-slate-950/45 backdrop-brightness-95" />
           </div>
-          <div aria-label="INSHUTI brand highlights" className="relative z-20 w-full overflow-hidden border-b border-white/10 bg-slate-900 px-4 py-2.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-white sm:text-[10px]">
-            <div className="brand-ticker-track">
-              <div className="brand-ticker-content" aria-label="INSHUTI, Made in Rwanda, 100% Cotton, Local Craft">
-                {Array.from({ length: 8 }, (_, index) => (
-                  <React.Fragment key={index}>
-                    <span>INSHUTI</span><span aria-hidden="true">✳</span>
-                    <span>Made in Rwanda</span><span aria-hidden="true">✳</span>
-                    <span>100% Cotton</span><span aria-hidden="true">✳</span>
-                    <span>Local Craft</span><span aria-hidden="true">✳</span>
-                  </React.Fragment>
-                ))}
-              </div>
-              <div className="brand-ticker-content" aria-hidden="true">
-                {Array.from({ length: 8 }, (_, index) => (
-                  <React.Fragment key={index}>
-                    <span>INSHUTI</span><span>✳</span>
-                    <span>Made in Rwanda</span><span>✳</span>
-                    <span>100% Cotton</span><span>✳</span>
-                    <span>Local Craft</span><span>✳</span>
-                  </React.Fragment>
-                ))}
-              </div>
+
+          <div className="relative z-20 w-full border-b border-white/10 bg-slate-900 px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex w-full max-w-7xl items-center justify-center gap-20 text-xs font-bold uppercase tracking-wider text-white sm:gap-32">
+              <a
+                href="/shop?gender=women"
+                className="transition-colors hover:text-white/80 active:text-white"
+              >
+                Women
+              </a>
+              <a
+                href="/shop?gender=men"
+                className="transition-colors hover:text-white/80 active:text-white"
+              >
+                Men
+              </a>
             </div>
           </div>
+
           <div className="pointer-events-none absolute inset-0 opacity-[0.06]" aria-hidden="true">
             <svg className="h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
-              <path d="M-80 260C180 90 330 420 590 250S980 100 1220 250s300 210 430 60M-100 330C160 160 340 490 600 320s390-150 630 0 300 210 430 60M-120 400C140 230 350 560 610 390s390-150 630 0 300 210 430 60M-140 470C120 300 360 630 620 460s390-150 630 0 300 210 430 60M-160 540C100 370 370 700 630 530s390-150 630 0 300 210 430 60" stroke="#0f172a" strokeOpacity=".18" />
+              <path d="M-80 260C180 90 330 420 590 250S980 100 1220 250s300 210 430 60M-100 330C160 160 340 490 600 320s390-150 630 0 300 210 430 60M-120 400C140 230 350 560 610 390s390-150 630 0 300 210 430 60M-140 470C120 300 360 630 620 460s390-150 630 0 300 210 430 60M-160 540C100 370 370 700 630 530s390-150 630 0 300 210 430 60" stroke="#ffffff" strokeOpacity=".25" />
             </svg>
           </div>
-          <div className="relative mx-auto flex w-full max-w-7xl flex-col items-center px-5 pb-10 pt-10 text-center sm:px-8 sm:pt-12">
+
+          <div className="relative z-30 my-auto flex w-full max-w-3xl flex-col items-center px-5 py-20 text-center sm:px-8 sm:py-28">
             <div data-reveal className="mx-auto max-w-4xl">
-              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.28em] text-slate-700 sm:mb-4 sm:text-xs">
-                {isKinyarwanda ? 'INSHUTI' : 'INSHUTI'}
+              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.28em] text-white/80 sm:mb-4 sm:text-xs drop-shadow">
+                INSHUTI
               </p>
+              <h1 className="text-3xl font-bold tracking-tight text-white drop-shadow-md sm:text-5xl lg:text-6xl">
+                Made in Rwanda. Everyday style for everyone.
+              </h1>
             </div>
 
-            <div aria-label="INSHUTI apparel collection" className="relative mx-auto mt-12 h-[15rem] w-full max-w-5xl sm:mt-16 sm:h-[19rem] lg:mt-20 lg:h-[22rem]" style={{ perspective: '1400px' }}>
-              {displayedHeroProductImages.map((image, index) => {
-                const cardPlacement = index === 1
-                    ? 'left-1/2 top-1/2 z-20 w-[46%] max-w-[300px] -translate-x-1/2 -translate-y-1/2 scale-[1.08]'
-                  : index === 0
-                    ? 'left-[7%] top-1/2 z-10 w-[36%] max-w-[260px] -translate-y-1/2 -rotate-6 sm:left-1/2 sm:w-[34%] sm:-translate-x-[132%]'
-                    : 'right-[7%] top-1/2 z-10 w-[36%] max-w-[260px] -translate-y-1/2 rotate-6 sm:left-1/2 sm:right-auto sm:w-[34%] sm:translate-x-[32%]';
-                const parallaxFactor = index === 1 ? 1 : index === 0 ? -0.5 : 0.5;
-
-                return (
-                  <figure
-                    key={image}
-                    className={`absolute aspect-[4/5] overflow-hidden rounded-2xl border border-white/80 bg-white p-2 shadow-xl transition-[scale,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] sm:p-3 ${index === 1 ? 'will-change-transform' : ''} ${cardPlacement}`}
-                    style={index === 1 ? {
-                      scale: heroCenterScale,
-                      willChange: 'transform, scale',
-                      transformStyle: 'preserve-3d',
-                      boxShadow: `0 18px ${40 + (heroCenterScale - 1) * 80}px rgba(15, 23, 42, ${0.18 + (heroCenterScale - 1) * 0.25})`,
-                    } : undefined}
-                  >
-                    <div className={`h-full w-full transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${index === 1 ? 'will-change-transform' : ''}`} style={{ transform: `translateY(${heroParallaxOffset * parallaxFactor}px) rotateX(${index === 1 ? (1.35 - heroCenterScale) * 3 : 0}deg)` }}>
-                      <img src={image} alt={`INSHUTI garment ${index + 1}`} className={`h-full w-full ${homePageImages[HOME_PAGE_IMAGE_SLOTS[index].id] ? 'object-cover object-center' : 'object-contain'}`} />
-                    </div>
-                  </figure>
-                );
-              })}
-            </div>
-            <div className="relative z-30 mt-7 flex flex-col items-center gap-4">
-              <a href="/shop" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-slate-900 px-7 text-sm font-bold text-white shadow-lg transition hover:bg-black">
+            <div className="relative z-30 mt-8 flex flex-col items-center gap-4 sm:mt-10">
+              <a href="/shop" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-slate-900 px-8 text-sm font-bold text-white shadow-xl transition hover:bg-black">
                 Explore the Store <ArrowRight className="h-4 w-4" />
               </a>
-              <div className="flex items-center gap-5 text-xs font-semibold text-slate-800">
-                <a href="/shop?department=WOMEN" className="underline decoration-slate-400 underline-offset-4 transition hover:text-black">Shop Women →</a>
-                <a href="/shop?department=MEN" className="underline decoration-slate-400 underline-offset-4 transition hover:text-black">Shop Men →</a>
+              <div className="flex items-center gap-5 text-xs font-semibold text-white drop-shadow">
+                <a href="/shop?gender=women" className="underline decoration-white/70 underline-offset-4 transition hover:text-white/80">Shop Women →</a>
+                <a href="/shop?gender=men" className="underline decoration-white/70 underline-offset-4 transition hover:text-white/80">Shop Men →</a>
               </div>
             </div>
           </div>
+
+          <div className="h-4 w-full" aria-hidden="true" />
         </section>
 
         <section id="craft-story" data-reveal className="bg-white py-16 sm:py-20">
@@ -779,26 +671,14 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="team" data-reveal className="bg-gray-50 py-16 sm:py-20">
-          <div className="mx-auto max-w-5xl px-5 sm:px-8">
-            <div className="mb-10 text-center">
-              <h2 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-5xl">Meet Our Team</h2>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <article data-reveal className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm sm:p-9">
-                <div className="h-32 w-32 overflow-hidden rounded-full border-4 border-white shadow-md ring-1 ring-slate-200">
-                  <TeamAvatar variant="emmanuel" name="Emmanuel Niyogakiza" />
-                </div>
-                <h3 className="mt-6 text-xl font-semibold text-slate-900">Emmanuel Niyogakiza</h3>
-                <p className="mt-2 text-sm text-slate-600">Co-Founder &amp; CEO</p>
-              </article>
-              <article data-reveal className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm sm:p-9">
-                <div className="h-32 w-32 overflow-hidden rounded-full border-4 border-white shadow-md ring-1 ring-slate-200">
-                  <img src="/cartoon_woman_avatar.svg" alt="Illustrated avatar of Nduwamariya Therese" className="h-full w-full object-cover" />
-                </div>
-                <h3 className="mt-6 text-xl font-semibold text-slate-900">Nduwamariya Therese</h3>
-                <p className="mt-2 text-sm text-slate-600">Co-Founder &amp; CTO</p>
-              </article>
+        <section id="how-it-works" data-reveal className="bg-gray-50 py-12 sm:py-16">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
+              <img
+                src="/inshuti-how-it-works-wide.jpg"
+                alt="Illustration showing the INSHUTI shopping experience"
+                className="w-full object-cover"
+              />
             </div>
           </div>
         </section>

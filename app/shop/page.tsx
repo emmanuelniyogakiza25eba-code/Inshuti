@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Heart, LockKeyhole, Search, ShoppingBag, Star, UserRound, X } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/src/lib/supabase';
-import { fetchCloudStoreItems, generateOrderReference, getStoreAnalytics, isSupabaseConfigured, logNewsletterSubscriber, logRegisteredUser, logStoreOrder, recordActivityFriction, recordActivityPage, updateActivityIdentity, type StoreProductRecord } from '@/src/utils/storeAnalytics';
+import { fetchCloudStoreItems, generateOrderReference, getShopHeroSlides, getStoreAnalytics, isSupabaseConfigured, logNewsletterSubscriber, logRegisteredUser, logStoreOrder, recordActivityFriction, recordActivityPage, SHOP_HERO_SLIDE_SLOTS, updateActivityIdentity, type StoreProductRecord } from '@/src/utils/storeAnalytics';
 import { defaultStoreProducts } from '@/src/utils/defaultStoreCatalog';
 import InshutiLogo from '@/src/components/InshutiLogo';
 import GoogleWelcomePrompt from '@/src/components/GoogleWelcomePrompt';
@@ -310,6 +310,9 @@ export default function ShopPage() {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSubmitted, setNewsletterSubmitted] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(true);
+  const [heroSlideIndex, setHeroSlideIndex] = useState(0);
+  const [heroSlides, setHeroSlides] = useState<Record<string, string>>({});
+  const heroIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const profileSubmittedRef = useRef(false);
 
   const bagCount = bagItems.length;
@@ -346,7 +349,19 @@ export default function ShopPage() {
     setProfileNameDraft(profile.name);
     setProfileEmailDraft(profile.email);
     setProfilePreferenceDraft(profile.preference);
-    setDepartment(profile.preference);
+    const currentUrlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const urlGender = (
+      currentUrlParams?.get('gender') ||
+      currentUrlParams?.get('department') ||
+      currentUrlParams?.get('category') ||
+      currentUrlParams?.get('cat') ||
+      ''
+    ).trim().toUpperCase();
+    if (urlGender === 'WOMEN' || urlGender === 'MEN') {
+      setDepartment(urlGender as Department);
+    } else {
+      setDepartment(profile.preference);
+    }
     setReviewName(profile.name);
     setCheckoutName(profile.name);
     setCheckoutEmail(profile.email);
@@ -504,9 +519,11 @@ export default function ShopPage() {
       if (!active) return;
       setUploadedItems(data.customStoreItems || []);
       setCatalogOverrides(data.catalogOverrides || { hiddenProductIds: [], productOverrides: {} });
+      setHeroSlides(data.shopHeroSlides || getShopHeroSlides());
     };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === 'inshuti-store-analytics' || event.key === 'inshuti-store-products') void refreshUploadedItems();
+      if (event.key === 'inshuti-shop-hero-slides') setHeroSlides(getShopHeroSlides());
     };
     window.addEventListener('storage', handleStorage);
     const initializeShop = async () => {
@@ -529,11 +546,27 @@ export default function ShopPage() {
       }
 
       const params = new URLSearchParams(window.location.search);
-      const requestedDepartment = params.get('department');
-      if (requestedDepartment === 'WOMEN' || requestedDepartment === 'MEN') {
-        setDepartment(requestedDepartment);
-        setProfilePreferenceDraft(requestedDepartment);
-        recordActivityPage(`Shop (${requestedDepartment === 'MEN' ? 'Men' : 'Women'})`, '/shop');
+      const rawGender = (
+        params.get('gender') ||
+        params.get('department') ||
+        params.get('category') ||
+        params.get('cat') ||
+        ''
+      ).trim().toUpperCase();
+
+      if (rawGender === 'WOMEN' || rawGender === 'MEN') {
+        setDepartment(rawGender as Department);
+        setProfilePreferenceDraft(rawGender as Department);
+        recordActivityPage(`Shop (${rawGender === 'MEN' ? 'Men' : 'Women'})`, '/shop');
+      }
+
+      const rawCategory = params.get('category') || params.get('cat');
+      if (rawCategory && rawCategory.toUpperCase() !== 'WOMEN' && rawCategory.toUpperCase() !== 'MEN') {
+        const matchedCategory = shopCategories.find((c) => c.toLowerCase() === rawCategory.toLowerCase());
+        if (matchedCategory) {
+          setActiveCategory(matchedCategory);
+          recordActivityPage(`Shop Category: ${matchedCategory}`, '/shop');
+        }
       }
       if (params.get('signin') === '1') {
         setProfileModalOpen(true);
@@ -556,8 +589,39 @@ export default function ShopPage() {
       }
       if (active) setShopDataLoaded(true);
     };
+    const handleUrlChange = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const rawGender = (
+          params.get('gender') ||
+          params.get('department') ||
+          params.get('category') ||
+          params.get('cat') ||
+          ''
+        ).trim().toUpperCase();
+
+        if (rawGender === 'WOMEN' || rawGender === 'MEN') {
+          setDepartment(rawGender as Department);
+        }
+
+        const rawCategory = params.get('category') || params.get('cat');
+        if (rawCategory && rawCategory.toUpperCase() !== 'WOMEN' && rawCategory.toUpperCase() !== 'MEN') {
+          const matchedCategory = shopCategories.find((c) => c.toLowerCase() === rawCategory.toLowerCase());
+          if (matchedCategory) {
+            setActiveCategory(matchedCategory);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('popstate', handleUrlChange);
     void initializeShop();
-    return () => { active = false; window.removeEventListener('storage', handleStorage); };
+    return () => {
+      active = false;
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('popstate', handleUrlChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -770,7 +834,29 @@ export default function ShopPage() {
   }, [activeCategory, collection, query]);
 
   const uploadedHero = uploadedItems.find((record) => record.section === 'Hero Banner' && (record.department === 'Both' || record.department === (department === 'MEN' ? 'Men' : 'Women')));
-  const heroImage = uploadedHero?.imageDataUrl || (department === 'WOMEN' ? pexels(36282561) : pexels(17842463));
+  const defaultHeroFallback = department === 'WOMEN' ? pexels(36282561) : pexels(17842463);
+
+  const heroCarouselImages = useMemo(() => {
+    const deptKey = department === 'WOMEN' ? 'Women' : 'Men';
+    const slots = SHOP_HERO_SLIDE_SLOTS.filter((s) => s.department === deptKey);
+    const images = slots.map((s, idx) => heroSlides[s.id] || (idx === 0 && uploadedHero?.imageDataUrl ? uploadedHero.imageDataUrl : s.defaultImage)).filter(Boolean);
+    return images.length ? images : [defaultHeroFallback];
+  }, [department, heroSlides, uploadedHero, defaultHeroFallback]);
+
+  const activeHeroSlide = heroSlideIndex % heroCarouselImages.length;
+
+  useEffect(() => {
+    setHeroSlideIndex(0);
+  }, [department]);
+
+  useEffect(() => {
+    if (heroCarouselImages.length <= 1) return;
+    if (heroIntervalRef.current) clearInterval(heroIntervalRef.current);
+    heroIntervalRef.current = setInterval(() => {
+      setHeroSlideIndex((prev) => (prev + 1) % heroCarouselImages.length);
+    }, 4500);
+    return () => { if (heroIntervalRef.current) clearInterval(heroIntervalRef.current); };
+  }, [heroCarouselImages.length]);
 
   return (
     <main className="min-h-screen overflow-x-clip bg-white text-slate-900" style={{ fontFamily: "Futura, 'Plus Jakarta Sans', Inter, sans-serif" }}>
@@ -778,17 +864,10 @@ export default function ShopPage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 px-3 py-3 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(260px,520px)_minmax(0,1fr)] lg:gap-x-5 lg:py-5">
           <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 sm:gap-4 lg:gap-5">
-            <Link href="/" aria-label="Return to INSHUTI home" className="inline-flex h-9 w-8 shrink-0 items-center justify-center text-slate-600 hover:text-slate-900 sm:w-auto sm:gap-2">
-              <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Home</span>
-            </Link>
             <Link href="/" aria-label="INSHUTI store home" className="shrink-0"><InshutiLogo variant="light" stacked /></Link>
-            <div className="hidden items-center gap-4 self-stretch lg:flex" aria-label="Shop department">
-              {(['WOMEN', 'MEN'] as const).map((item) => (
-                <button key={item} type="button" onClick={() => { setDepartment(item); recordActivityPage(`Shop (${item === 'MEN' ? 'Men' : 'Women'})`, '/shop'); }} aria-pressed={department === item} className={`self-stretch border-b-2 px-1 text-xs font-bold tracking-wide transition ${department === item ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>
-                  {item}
-                </button>
-              ))}
-            </div>
+            <Link href="/" aria-label="Return to INSHUTI home" className="ml-4 inline-flex h-9 shrink-0 items-center justify-center gap-2 text-slate-600 hover:text-slate-900 sm:ml-6">
+              <ArrowLeft className="h-4 w-4" /> <span className="text-xs font-medium">Home</span>
+            </Link>
           </div>
 
           <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 sm:gap-2 lg:col-start-3 lg:gap-4">
@@ -806,14 +885,7 @@ export default function ShopPage() {
             </button>
           </div>
 
-          <div className="col-span-2 row-start-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
-            <div className="flex items-center gap-2 lg:hidden" aria-label="Shop department">
-              {(['WOMEN', 'MEN'] as const).map((item) => (
-                <button key={item} type="button" onClick={() => { setDepartment(item); recordActivityPage(`Shop (${item === 'MEN' ? 'Men' : 'Women'})`, '/shop'); }} aria-pressed={department === item} className={`min-h-10 rounded-md border-b-2 px-2 text-[10px] font-bold tracking-wide transition sm:px-3 ${department === item ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>
-                  {item}
-                </button>
-              ))}
-            </div>
+          <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
             <label className="flex h-10 min-w-0 items-center gap-2 rounded-full border border-slate-300 bg-slate-50 px-3 text-slate-500 sm:h-11 sm:gap-3 sm:px-4">
               <Search className="h-4 w-4 shrink-0" />
               <InshutiLogo iconOnly sizeClassName="h-3.5 w-5 shrink-0" className="text-slate-500" />
@@ -823,28 +895,54 @@ export default function ShopPage() {
         </div>
       </header>
 
-      <nav aria-label="Shop categories" className="bg-slate-950 text-white">
-        <div className="mx-auto flex max-w-7xl items-center gap-5 overflow-x-auto overscroll-x-contain whitespace-nowrap px-3 py-3 text-xs font-semibold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center sm:gap-6 sm:px-6 sm:text-sm">
-          {shopCategories.map((category) => (
-            <button key={category} type="button" onClick={() => { setActiveCategory(category); recordActivityPage(`Shop Category: ${category}`, '/shop'); }} aria-pressed={activeCategory === category} className={`shrink-0 border-b-2 pb-1 transition ${activeCategory === category ? 'border-white text-white' : 'border-transparent text-white/75 hover:text-white'}`}>
-              {category}
+      <nav aria-label="Shop department" className="bg-slate-950 text-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-center gap-24 px-3 py-3 text-xs font-bold uppercase tracking-wider sm:gap-32 sm:px-6 sm:text-sm">
+          {(['WOMEN', 'MEN'] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => {
+                setDepartment(item);
+                setActiveCategory('New In');
+                recordActivityPage(`Shop (${item === 'MEN' ? 'Men' : 'Women'})`, '/shop');
+              }}
+              aria-pressed={department === item}
+              className={`border-b-2 pb-1 tracking-widest transition ${department === item ? 'border-white text-white' : 'border-transparent text-white/60 hover:text-white'}`}
+            >
+              {item}
             </button>
           ))}
         </div>
       </nav>
 
-      <section className="relative isolate flex h-[320px] items-end overflow-hidden bg-slate-900 sm:h-[440px] lg:h-[520px]">
-        <img src={heroImage} alt={`${department === 'WOMEN' ? 'Woman' : 'Man'} wearing modern African fashion`} onError={handleShopImageError} className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_20%]" />
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-black/75 via-black/35 to-black/10" />
-        <div className="mx-auto flex w-full max-w-7xl flex-col justify-between gap-5 px-4 py-6 text-white md:flex-row md:items-end md:gap-8 sm:px-8 sm:py-14">
-          <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-white/80">INSHUTI · KIGALI</p>
-            {shopperProfile && <p className="mb-3 text-sm font-semibold tracking-wide text-white sm:text-base">Hi, {shopperProfile.name} — Curated for You</p>}
-            <h1 className="max-w-2xl text-[clamp(1.6rem,6vw,3rem)] font-black uppercase leading-[0.98] tracking-tight lg:text-7xl">NEW-SEASON EDIT</h1>
-            <p className="mt-3 text-xs font-medium text-white/85 sm:mt-4 sm:text-base">{department === 'WOMEN' ? 'New silhouettes, made for your everyday.' : 'Fresh fits, made for your everyday.'}</p>
-          </div>
-          <a href="#latest-drops" className="inline-flex min-h-11 w-fit items-center justify-center border border-white px-6 py-3 text-[11px] font-bold tracking-[0.18em] text-white transition hover:bg-white hover:text-slate-950 sm:px-7 sm:text-xs">SHOP NOW</a>
+      <section className="relative isolate flex h-60 items-end overflow-hidden bg-slate-900 sm:h-64">
+        <div
+          className="absolute inset-0 -z-20 flex h-full transition-transform duration-700 ease-in-out"
+          style={{ width: `${heroCarouselImages.length * 100}%`, transform: `translateX(-${(activeHeroSlide * 100) / heroCarouselImages.length}%)` }}
+        >
+          {heroCarouselImages.map((src, idx) => (
+            <div key={`${department}-${idx}-${src}`} className="relative h-full shrink-0" style={{ width: `${100 / heroCarouselImages.length}%` }}>
+              <img src={src} alt={`${department === 'WOMEN' ? 'Woman' : 'Man'} wearing modern African fashion`} onError={handleShopImageError} className="h-full w-full object-cover object-[center_20%]" />
+            </div>
+          ))}
         </div>
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-black/75 via-black/35 to-black/10" />
+        <div className="mx-auto flex w-full max-w-7xl items-end justify-between gap-5 px-4 py-5 text-white sm:px-8 sm:py-6">
+          <div>
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.25em] text-white/80 sm:text-xs">INSHUTI · KIGALI</p>
+            {shopperProfile && <p className="mb-1 text-xs font-semibold tracking-wide text-white sm:text-sm">Hi, {shopperProfile.name} — Curated for You</p>}
+            <h1 className="max-w-xl text-xl font-black uppercase leading-tight tracking-tight sm:text-3xl lg:text-4xl">NEW-SEASON EDIT</h1>
+            <p className="mt-1 text-[10px] font-medium text-white/85 sm:text-sm">{department === 'WOMEN' ? 'New silhouettes, made for your everyday.' : 'Fresh fits, made for your everyday.'}</p>
+          </div>
+          <a href="#latest-drops" className="inline-flex min-h-9 w-fit shrink-0 items-center justify-center border border-white px-4 py-2 text-[10px] font-bold tracking-[0.18em] text-white transition hover:bg-white hover:text-slate-950 sm:min-h-10 sm:px-6 sm:text-xs">SHOP NOW</a>
+        </div>
+        {heroCarouselImages.length > 1 && (
+          <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
+            {heroCarouselImages.map((_, idx) => (
+              <button key={idx} type="button" onClick={() => setHeroSlideIndex(idx)} aria-label={`Go to slide ${idx + 1}`} className={`h-1.5 rounded-full transition-all ${idx === activeHeroSlide ? 'w-5 bg-white' : 'w-1.5 bg-white/50'}`} />
+            ))}
+          </div>
+        )}
       </section>
 
       <div className="mx-auto max-w-7xl divide-y divide-slate-200 px-4 pb-12 sm:px-6 sm:pb-16">

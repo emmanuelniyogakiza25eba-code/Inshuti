@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Download, ImagePlus, LockKeyhole, LogOut, Pencil, Search, Trash2, TrendingUp, Users, Wallet, Shirt } from 'lucide-react';
-import { HOME_PAGE_IMAGE_SLOTS, clearActivitySessions, deleteActivitySessions, deleteCloudDefaultStoreProduct, deleteCloudStoreItem, deleteDefaultStoreProduct, deleteStoreProduct, fetchCloudAdminData, fetchCloudStoreItems, getActivityDateKey, getStoreAnalytics, groupActivitySessionsByDay, isSupabaseConfigured, resetHomePageImage, restoreCloudDefaultStoreCatalog, restoreDefaultStoreCatalog, saveDefaultProductOverride, saveHomePageImage, saveStoreProduct, syncDefaultProductOverrideToCloud, updateStoreOrderStatus, upsertCloudStoreItem, type ActivitySession, type DefaultStoreProductOverride, type HomePageImageSlot, type OrderStatus, type StoreAnalytics, type StoreOrder, type StoreProductDepartment, type StoreProductSection } from '@/src/utils/storeAnalytics';
+import { HOME_PAGE_IMAGE_SLOTS, clearActivitySessions, deleteActivitySessions, deleteCloudDefaultStoreProduct, deleteCloudStoreItem, deleteDefaultStoreProduct, deleteStoreProduct, fetchCloudAdminData, fetchCloudStoreItems, getActivityDateKey, getStoreAnalytics, groupActivitySessionsByDay, isSupabaseConfigured, resetHomePageImage, resetShopHeroSlide, restoreCloudDefaultStoreCatalog, restoreDefaultStoreCatalog, saveDefaultProductOverride, saveHomePageImage, saveShopHeroSlide, saveStoreProduct, SHOP_HERO_SLIDE_SLOTS, syncDefaultProductOverrideToCloud, updateStoreOrderStatus, upsertCloudStoreItem, type ActivitySession, type DefaultStoreProductOverride, type HomePageImageSlot, type OrderStatus, type ShopHeroSlideId, type StoreAnalytics, type StoreOrder, type StoreProductDepartment, type StoreProductSection } from '@/src/utils/storeAnalytics';
 import { defaultStoreProducts } from '@/src/utils/defaultStoreCatalog';
 import InshutiLogo from '@/src/components/InshutiLogo';
 
 const OWNER_ADMIN_PASSWORD = 'INSHUTI2026';
 const ADMIN_SESSION_KEY = 'inshuti-admin-session';
-const emptyAnalytics: StoreAnalytics = { orders: [], registeredUsers: [], newsletterSubscribers: [], activitySessions: [], customStoreItems: [], catalogOverrides: { hiddenProductIds: [], productOverrides: {} }, homePageImages: {} };
+const emptyAnalytics: StoreAnalytics = { orders: [], registeredUsers: [], newsletterSubscribers: [], activitySessions: [], customStoreItems: [], catalogOverrides: { hiddenProductIds: [], productOverrides: {} }, homePageImages: {}, shopHeroSlides: {} };
 const clothingSizes = ['S', 'M', 'L', 'XL', 'XXL'];
 const shoeSizes = ['38', '39', '40', '41', '42', '43', '44', '45'];
 type AdminCatalogItem = {
@@ -130,6 +130,8 @@ export default function AdminPage() {
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const homePhotoInputRef = useRef<HTMLInputElement>(null);
   const homePhotoTargetRef = useRef<HomePageImageSlot | null>(null);
+  const heroSlideInputRef = useRef<HTMLInputElement>(null);
+  const heroSlideTargetRef = useRef<ShopHeroSlideId | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<AdminCatalogItem | null>(null);
   const [activitySearch, setActivitySearch] = useState('');
   const [activityFilter, setActivityFilter] = useState<'all' | 'friction'>('all');
@@ -290,8 +292,16 @@ export default function AdminPage() {
     return `${item.folderDepartment} · ${sectionNames[item.section] || item.section}`;
   };
   const mediaFolders = useMemo(() => {
-    const labels = ['Hero Banners', 'Home Page Photos', 'Women · The Latest Drops', 'Women · Everyday Essentials', 'Women · Event Wear', 'Women · Shoes', 'Men · The Latest Drops', 'Men · Everyday Essentials', 'Men · Event Wear', 'Men · Shoes'];
-    return [...labels.map((label) => ({ label, count: label === 'Home Page Photos' ? HOME_PAGE_IMAGE_SLOTS.length : mediaItems.filter((item) => mediaFolderLabel(item) === label).length })), { label: 'All Images', count: mediaItems.length }];
+    const labels = ['Hero Banners', 'Home Page Photos', 'Women Shop Hero Banners (3–4 Slides)', 'Men Shop Hero Banners (3–4 Slides)', 'Women · The Latest Drops', 'Women · Everyday Essentials', 'Women · Event Wear', 'Women · Shoes', 'Men · The Latest Drops', 'Men · Everyday Essentials', 'Men · Event Wear', 'Men · Shoes'];
+    const womenHeroCount = SHOP_HERO_SLIDE_SLOTS.filter((s) => s.department === 'Women').length;
+    const menHeroCount = SHOP_HERO_SLIDE_SLOTS.filter((s) => s.department === 'Men').length;
+    return [...labels.map((label) => ({
+      label,
+      count: label === 'Home Page Photos' ? HOME_PAGE_IMAGE_SLOTS.length
+        : label === 'Women Shop Hero Banners (3–4 Slides)' ? womenHeroCount
+        : label === 'Men Shop Hero Banners (3–4 Slides)' ? menHeroCount
+        : mediaItems.filter((item) => mediaFolderLabel(item) === label).length,
+    })), { label: 'All Images', count: mediaItems.length }];
   }, [mediaItems]);
   const campaignProductFromItem = (item: AdminCatalogItem): CampaignProduct => ({
     id: item.id,
@@ -661,6 +671,29 @@ export default function AdminPage() {
     }
   };
 
+  const uploadHeroSlide = async (file?: File) => {
+    const target = heroSlideTargetRef.current;
+    if (!file || !target) return;
+    try {
+      const imageDataUrl = await compressStoreImage(file);
+      await saveShopHeroSlide(target, imageDataUrl);
+      refreshAnalytics();
+    } catch (error) {
+      setProductFormError(error instanceof Error ? error.message : 'The hero slide could not be saved.');
+    } finally {
+      heroSlideTargetRef.current = null;
+    }
+  };
+
+  const deleteHeroSlide = async (slotId: ShopHeroSlideId) => {
+    try {
+      await resetShopHeroSlide(slotId);
+      refreshAnalytics();
+    } catch (error) {
+      setProductFormError(error instanceof Error ? error.message : 'The hero slide could not be removed.');
+    }
+  };
+
   useEffect(() => setActivityPage(1), [activityFilter, activitySearch]);
 
   if (!isUnlocked) {
@@ -802,8 +835,8 @@ export default function AdminPage() {
               <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <button type="button" onClick={() => { setActiveMediaFolder(null); setMediaSearch(''); }} className="min-h-9 self-start rounded-lg border border-white/10 px-3 text-[10px] font-semibold text-white/65 hover:text-white">← All folders</button>
                 <h4 className="text-sm font-bold">{activeMediaFolder}</h4>
-                <span className="text-[10px] text-white/45">{activeMediaFolder === 'Home Page Photos' ? HOME_PAGE_IMAGE_SLOTS.length : filteredMediaItems.length.toLocaleString()} images</span>
-                {activeMediaFolder !== 'Home Page Photos' && <input type="search" value={mediaSearch} onChange={(event) => setMediaSearch(event.target.value)} placeholder="Search this folder..." className="h-9 min-w-0 flex-1 rounded-lg border border-white/15 bg-black/30 px-3 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-300" />}
+                <span className="text-[10px] text-white/45">{activeMediaFolder === 'Home Page Photos' ? HOME_PAGE_IMAGE_SLOTS.length : activeMediaFolder === 'Women Shop Hero Banners (3–4 Slides)' || activeMediaFolder === 'Men Shop Hero Banners (3–4 Slides)' ? SHOP_HERO_SLIDE_SLOTS.filter((s) => s.department === (activeMediaFolder === 'Women Shop Hero Banners (3–4 Slides)' ? 'Women' : 'Men')).length : filteredMediaItems.length.toLocaleString()} images</span>
+                {activeMediaFolder !== 'Home Page Photos' && activeMediaFolder !== 'Women Shop Hero Banners (3–4 Slides)' && activeMediaFolder !== 'Men Shop Hero Banners (3–4 Slides)' && <input type="search" value={mediaSearch} onChange={(event) => setMediaSearch(event.target.value)} placeholder="Search this folder..." className="h-9 min-w-0 flex-1 rounded-lg border border-white/15 bg-black/30 px-3 text-xs text-white outline-none placeholder:text-white/35 focus:border-blue-300" />}
               </div>
               {activeMediaFolder === 'Home Page Photos' ? <>
                 <input ref={homePhotoInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { void replaceHomePagePhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
@@ -813,6 +846,28 @@ export default function AdminPage() {
                     return <article key={slot.id} className="overflow-hidden rounded-lg border border-white/10 bg-black/20">
                       <div className="relative aspect-[3/4] bg-black/30"><img src={customPhoto || slot.defaultImage} alt={slot.label} loading="lazy" className="h-full w-full object-cover object-top" />{customPhoto && <span className="absolute left-2 top-2 rounded bg-emerald-300 px-2 py-1 text-[8px] font-bold uppercase text-emerald-950">Custom</span>}</div>
                       <div className="p-2.5"><h5 className="text-[11px] font-semibold leading-4">{slot.label}</h5><p className="mt-1 min-h-8 text-[9px] leading-4 text-white/45">{slot.description}</p><div className="mt-2 grid gap-1.5"><button type="button" onClick={() => { homePhotoTargetRef.current = slot.id; homePhotoInputRef.current?.click(); }} className="min-h-8 rounded border border-white/10 px-1.5 text-[9px] font-semibold text-white/70 hover:border-blue-300/40 hover:text-white">Replace Photo</button><button type="button" disabled={!customPhoto} onClick={() => resetHomePagePhoto(slot.id)} className="min-h-8 rounded border border-white/10 px-1.5 text-[9px] font-semibold text-white/65 hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-35">Reset to Default</button></div></div>
+                    </article>;
+                  })}
+                </div>
+              </> : (activeMediaFolder === 'Women Shop Hero Banners (3–4 Slides)' || activeMediaFolder === 'Men Shop Hero Banners (3–4 Slides)') ? <>
+                <input ref={heroSlideInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { void uploadHeroSlide(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
+                <p className="mb-3 text-[10px] leading-5 text-white/50">Upload or replace banner images for the {activeMediaFolder === 'Women Shop Hero Banners (3–4 Slides)' ? 'Women' : 'Men'}&apos;s shop hero carousel. These auto-slide left-to-right every 4.5 seconds on /shop.</p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
+                  {SHOP_HERO_SLIDE_SLOTS.filter((s) => s.department === (activeMediaFolder === 'Women Shop Hero Banners (3–4 Slides)' ? 'Women' : 'Men')).map((slot) => {
+                    const uploadedImage = analytics.shopHeroSlides?.[slot.id];
+                    return <article key={slot.id} className="overflow-hidden rounded-lg border border-white/10 bg-black/20">
+                      <div className="relative aspect-[16/7] bg-black/30">
+                        <img src={uploadedImage || slot.defaultImage} alt={slot.label} loading="lazy" className="h-full w-full object-cover object-[center_20%]" />
+                        {uploadedImage && <span className="absolute left-2 top-2 rounded bg-emerald-300 px-2 py-1 text-[8px] font-bold uppercase text-emerald-950">Custom</span>}
+                      </div>
+                      <div className="p-2.5">
+                        <h5 className="text-[11px] font-semibold leading-4">{slot.label}</h5>
+                        <p className="mt-1 text-[9px] text-white/45">Slide {slot.index + 1} of 4</p>
+                        <div className="mt-2 grid gap-1.5">
+                          <button type="button" onClick={() => { heroSlideTargetRef.current = slot.id; heroSlideInputRef.current?.click(); }} className="min-h-8 rounded border border-white/10 px-1.5 text-[9px] font-semibold text-white/70 hover:border-blue-300/40 hover:text-white">{uploadedImage ? 'Replace Image' : 'Upload / Replace Image'}</button>
+                          <button type="button" disabled={!uploadedImage} onClick={() => deleteHeroSlide(slot.id)} className="min-h-8 rounded border border-rose-300/15 px-1.5 text-[9px] font-semibold text-rose-200/80 hover:border-rose-300/35 disabled:cursor-not-allowed disabled:opacity-35">Delete</button>
+                        </div>
+                      </div>
                     </article>;
                   })}
                 </div>
